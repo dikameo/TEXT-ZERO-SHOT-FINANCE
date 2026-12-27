@@ -1,0 +1,5 @@
+# Bobot dan data tidak ikut repo (bobot diunduh dari MODEL_REPO saat container jalan)
+ml/models/
+results.zip
+__pycache__/
+tes.md

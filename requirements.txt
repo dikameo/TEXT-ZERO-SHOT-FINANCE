@@ -1,0 +1,7 @@
+transformers>=5.13,<6
+safetensors
+huggingface_hub
+sentencepiece
+tiktoken
+protobuf
+numpy

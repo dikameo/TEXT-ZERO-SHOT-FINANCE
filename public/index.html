@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klasifikasi Keluhan CFPB</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+</head>
+<body>
+<div id="app" v-cloak>
+  <header>
+    <h1>Klasifikasi Keluhan CFPB</h1>
+    <p>Zero-shot DeBERTa-v3 dan DistilBERT vs Finetuned FinBERT dan BERT</p>
+  </header>
+
+  <main>
+    <aside>
+      <label for="teks" class="judul">Teks keluhan</label>
+      <div class="kotak">
+        <textarea id="teks" v-model="teks" maxlength="5000" :disabled="sibuk"
+                  placeholder="Tempel atau ketik teks keluhan di sini"></textarea>
+        <small>{{ teks.length }} karakter · tulis dalam bahasa Inggris</small>
+      </div>
+      <button class="utama" :disabled="sibuk || !teks.trim()" @click="klasifikasi">
+        {{ sibuk ? 'Memproses...' : 'Klasifikasikan' }}
+      </button>
+
+      <h2 class="redup">Coba contoh</h2>
+      <button v-for="c in contoh" :key="c.nama" class="baris-pilih" :disabled="sibuk" @click="teks = c.teks">{{ c.nama }}</button>
+
+      <h2 class="redup">Kategori tambahan (zero-shot)</h2>
+      <div v-for="(k, i) in tambahan" :key="k" class="baris-pilih kategori">
+        <span>{{ k }}</span><span class="pil">Baru</span>
+        <button :aria-label="'Hapus ' + k" :disabled="sibuk" @click="tambahan.splice(i, 1)">×</button>
+      </div>
+      <form @submit.prevent="tambah">
+        <input v-model="baru" maxlength="60" placeholder="Nama kategori, mis. Crypto scam" aria-label="Nama kategori baru" :disabled="sibuk">
+        <button class="sekunder" :disabled="sibuk || !baru.trim()">+  Tambah kategori</button>
+      </form>
+    </aside>
+
+    <section>
+      <div v-if="!hasil" class="kosong">
+        <h2>Hasil klasifikasi akan muncul di sini</h2>
+        <p class="redup">Masukkan teks keluhan atau pilih salah satu contoh di kiri</p>
+      </div>
+
+      <template v-else>
+        <div v-if="sibuk" aria-live="polite">
+          <h2 class="besar">Menjalankan 4 model</h2>
+          <p class="sub">{{ selesai }} dari 4 selesai. Ini bisa memakan beberapa detik.</p>
+          <div class="kerangka"><i></i><i></i><i></i></div>
+        </div>
+
+        <div v-else aria-live="polite">
+          <h2 class="besar">{{ utama ? utama.label : 'Tidak ada hasil' }}</h2>
+          <p class="sub">{{ ringkasan }}</p>
+
+          <template v-if="dipilih">
+            <h3 class="redup">Penjelasan {{ namaModel(dipilih) }}</h3>
+            <p v-if="galatJelas" class="galat">{{ galatJelas }}</p>
+            <p v-else-if="!penjelasan" class="redup">Menghitung pengaruh tiap kata...</p>
+            <template v-else>
+              <div class="kata" :class="{ panjang: penjelasan.length > 45 }">
+                <span v-for="(k, i) in penjelasan" :key="i" :class="{ puncak: k.skor === 1 }" :style="sorot(k.skor)">
+                  <em v-if="k.skor === 1">{{ hasil[dipilih].label }}</em>{{ k.teks }}
+                </span>
+              </div>
+              <p class="legenda redup">Pengaruh kata <span>Rendah</span><i></i><i></i><i></i><i></i><span>Tinggi</span></p>
+            </template>
+          </template>
+        </div>
+
+        <h2 class="judul">Perbandingan</h2>
+        <table>
+          <thead><tr><th>Model</th><th>Metode</th><th>Prediksi</th><th>Confidence</th><th>Waktu</th><th></th></tr></thead>
+          <tbody>
+            <tr v-for="m in urutan" :key="m.id" :class="{ aktif: dipilih === m.id, mati: takBerlaku(m.id) }">
+              <td>{{ m.nama }}</td>
+              <td class="redup">{{ m.metode }}</td>
+              <template v-if="takBerlaku(m.id)">
+                <td>Tidak berlaku</td><td>-</td><td>-</td><td></td>
+              </template>
+              <template v-else-if="hasil[m.id]?.label">
+                <td>{{ hasil[m.id].label }}</td>
+                <td><span class="meter"><b :style="{ width: hasil[m.id].confidence * 100 + '%' }"></b></span>{{ Math.round(hasil[m.id].confidence * 100) }}%</td>
+                <td class="redup">{{ hasil[m.id].detik.toFixed(2).replace('.', ',') }} dtk</td>
+                <td>
+                  <span v-if="dipilih === m.id" class="redup">Ditampilkan</span>
+                  <button v-else :disabled="sibuk" @click="pilih(m.id)">Lihat  ›</button>
+                </td>
+              </template>
+              <td v-else colspan="4" :class="hasil[m.id]?.error ? 'galat' : 'redup'">{{ hasil[m.id]?.error || 'Memproses...' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="catatan redup">Klik Lihat untuk melihat penjelasan model tersebut. Confidence zero-shot dan finetuned tidak dapat dibandingkan langsung.</p>
+      </template>
+    </section>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

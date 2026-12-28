@@ -6,7 +6,7 @@ const MODEL = [
 ];
 
 async function panggil(isi) {
-  const r = await fetch('api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isi) });
+  const r = await fetch(window.API_URL || 'api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isi) });
   const d = await r.json().catch(() => ({ error: 'Server tidak merespons dengan benar.' }));
   if (!r.ok) throw new Error(d.error);
   return d;

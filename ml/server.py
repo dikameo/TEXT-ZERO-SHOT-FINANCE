@@ -18,18 +18,19 @@ MODELS = Path(__file__).parent / "models"
 MAX_LEN = 256
 MAX_KATA = 200  # kira-kira isi 256 token; kata setelahnya tidak dilihat model
 TEMPLATE = "This consumer complaint is about {}."
-# Deskripsi label sama dengan notebook "UAP ML dari langkah 6"
-DESC = {"Bank account": "a checking or savings bank account", "Credit card": "a credit card",
-        "Credit reporting": "a credit report or credit score", "Debt collection": "debt collection",
-        "Money transfer": "a money transfer or virtual currency", "Mortgage": "a mortgage or home loan",
-        "Payday and personal loan": "a payday loan or personal loan", "Prepaid card": "a prepaid card or gift card",
-        "Student loan": "a student loan", "Vehicle loan or lease": "a car loan or vehicle lease"}
-LATIH = {"finbert": "finbert_noaug", "bert": "bert_noaug"}
+# 9 kelas (hasil penggabungan), deskripsi sama dengan notebook 11
+DESC = {"Bank account and transfer": "a bank account or a money transfer", "Credit card": "a credit card",
+        "Credit reporting": "a credit report or credit score",
+        "Debt collection and management": "debt collection or debt relief services",
+        "Mortgage": "a mortgage or home loan", "Payday and personal loan": "a payday loan or personal loan",
+        "Prepaid card": "a prepaid card or gift card", "Student loan": "a student loan",
+        "Vehicle loan or lease": "a car loan or vehicle lease"}
+LATIH = {"finbert": "finbert_aug", "bert": "bert_aug"}  # ganti "_aug" jadi "_noaug" untuk versi tanpa augmentasi
 ZERO_SHOT = {"deberta": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
              "distilbert": "typeform/distilbert-base-uncased-mnli"}
 # Hanya untuk deploy: unduh model dari Hugging Face. Lokal tetap offline.
 BOLEH_UNDUH = os.environ.get("BOLEH_UNDUH") == "1"
-MODEL_REPO = os.environ.get("MODEL_REPO")  # repo berisi folder finbert_noaug/ dan bert_noaug/
+MODEL_REPO = os.environ.get("MODEL_REPO")  # repo berisi folder finbert_aug/ dan bert_aug/
 KUNCI = threading.Lock()  # satu inferensi dalam satu waktu (CPU)
 
 
@@ -105,28 +106,36 @@ def jelaskan(nama, teks, label):
     return {"kata": [{"teks": k, "skor": s} for k, s in zip(kata, skor)]}
 
 
+def proses(d):
+    """Satu permintaan JSON -> (kode HTTP, isi). Dipakai Handler lokal dan app.py di Space."""
+    try:
+        nama, teks = d["model"], str(d["text"]).strip()
+        if nama not in (*LATIH, *ZERO_SHOT) or not clean(teks) or len(teks) > 5000:
+            return 400, {"error": "Teks kosong, terlalu panjang, atau model tidak dikenal."}
+        with KUNCI:
+            try:
+                muat(nama)
+            except OSError:
+                return 503, {"error": "Model belum diunduh."}
+            mulai = time.time()
+            if d.get("aksi") == "jelaskan":
+                hasil = jelaskan(nama, teks, str(d["label"]))
+            else:
+                hasil = prediksi(nama, teks, [str(c)[:60] for c in d.get("tambahan", [])][:10])
+            hasil["detik"] = time.time() - mulai
+        return 200, hasil
+    except Exception as e:
+        print("proses gagal:", repr(e), flush=True)
+        return 500, {"error": "Model gagal memproses teks."}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            nama, teks = d["model"], str(d["text"]).strip()
-            if nama not in (*LATIH, *ZERO_SHOT) or not clean(teks) or len(teks) > 5000:
-                return self.kirim(400, {"error": "Teks kosong, terlalu panjang, atau model tidak dikenal."})
-            with KUNCI:
-                try:
-                    muat(nama)
-                except OSError:
-                    return self.kirim(503, {"error": "Model belum diunduh."})
-                mulai = time.time()
-                if d.get("aksi") == "jelaskan":
-                    hasil = jelaskan(nama, teks, str(d["label"]))
-                else:
-                    hasil = prediksi(nama, teks, [str(c)[:60] for c in d.get("tambahan", [])][:10])
-                hasil["detik"] = time.time() - mulai
-            self.kirim(200, hasil)
-        except Exception as e:
-            self.log_error("%r", e)
-            self.kirim(500, {"error": "Model gagal memproses teks."})
+        except Exception:
+            return self.kirim(400, {"error": "Permintaan tidak valid."})
+        self.kirim(*proses(d))
 
     def kirim(self, kode, isi):
         data = json.dumps(isi).encode()

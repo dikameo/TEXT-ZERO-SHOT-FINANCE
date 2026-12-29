@@ -6,3 +6,7 @@ tes.md
 results (1)/
 results (1).zip
 ml/models/_lama10/
+
+# Berkas data tidak ikut repo, hanya dokumentasinya
+dataset/*
+!dataset/README.md

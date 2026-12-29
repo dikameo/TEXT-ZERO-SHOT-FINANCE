@@ -4,101 +4,178 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Klasifikasi Keluhan CFPB</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tektur:wght@900&family=Urbanist:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
 </head>
 <body>
 <div id="app" v-cloak>
-  <header>
-    <h1>Klasifikasi Keluhan CFPB</h1>
-    <p>Zero-shot DeBERTa-v3 dan DistilBERT vs Finetuned FinBERT dan BERT</p>
-  </header>
+  <nav>
+    <button :class="{ aktif: halaman === 'klasifikasi' }" @click="halaman = 'klasifikasi'">Klasifikasi</button>
+    <button :class="{ aktif: halaman === 'tentang' }" @click="halaman = 'tentang'">Tentang proyek</button>
+  </nav>
 
-  <main>
-    <aside>
-      <label for="teks" class="judul">Teks keluhan</label>
-      <div class="kotak">
-        <textarea id="teks" v-model="teks" maxlength="5000" :disabled="sibuk"
-                  placeholder="Tempel atau ketik teks keluhan di sini"></textarea>
-        <small>{{ teks.length }} karakter · tulis dalam bahasa Inggris</small>
+  <main v-if="halaman === 'tentang'" class="info">
+    <section class="utama">
+      <span class="merek">Klasifikasi Keluhan CFPB</span>
+      <h1>Tentang proyek</h1>
+      <p class="sub">Komparasi Zero-shot DeBERTa-v3, DistilBERT, dan Finetuned FinBERT untuk Klasifikasi Teks Keluhan Keuangan CFPB</p>
+      <div class="pojok coba"><button class="lime" @click="halaman = 'klasifikasi'">Coba sekarang</button></div>
+    </section>
+
+    <div class="kartu putih bertab masalah">
+      <h2 class="tab">Permasalahan</h2>
+      <p>CFPB menerima jutaan keluhan, dan tiap keluhan perlu masuk ke kategori yang tepat. Model finetuned butuh banyak data berlabel dan harus dilatih ulang saat kategori berubah. Model zero-shot tidak, tetapi ketepatannya belum tentu setara. Proyek ini mengukur selisih keduanya.</p>
+    </div>
+
+    <div class="baris">
+      <div class="blok putih-bg">
+        <header><h2>Zero-shot</h2><span>Tanpa data keluhan</span></header>
+        <article><h3>DeBERTa-v3</h3><p>Mencocokkan teks dengan nama kategori, tanpa dilatih pada data keluhan.</p></article>
+        <article><h3>DistilBERT</h3><p>Cara kerjanya sama, tetapi modelnya lebih kecil dan ringan.</p></article>
       </div>
-      <button class="utama" :disabled="sibuk || !teks.trim()" @click="klasifikasi">
-        {{ sibuk ? 'Memproses...' : 'Klasifikasikan' }}
-      </button>
-
-      <h2 class="redup">Coba contoh</h2>
-      <button v-for="c in contoh" :key="c.nama" class="baris-pilih" :disabled="sibuk" @click="teks = c.teks">{{ c.nama }}</button>
-
-      <h2 class="redup">Kategori tambahan (zero-shot)</h2>
-      <div v-for="(k, i) in tambahan" :key="k" class="baris-pilih kategori">
-        <span>{{ k }}</span><span class="pil">Baru</span>
-        <button :aria-label="'Hapus ' + k" :disabled="sibuk" @click="tambahan.splice(i, 1)">×</button>
+      <div class="blok hitam">
+        <header><h2>Finetuned</h2><span>Dilatih dengan data keluhan</span></header>
+        <article><h3>FinBERT</h3><p>Model bahasa keuangan yang dilatih lagi dengan keluhan berlabel.</p></article>
+        <article><h3>BERT</h3><p>Model bahasa umum, dilatih dengan data sama sebagai pembanding FinBERT.</p></article>
       </div>
-      <form @submit.prevent="tambah">
-        <input v-model="baru" maxlength="60" placeholder="Nama kategori, mis. Crypto scam" aria-label="Nama kategori baru" :disabled="sibuk">
-        <button class="sekunder" :disabled="sibuk || !baru.trim()">+  Tambah kategori</button>
-      </form>
-    </aside>
+    </div>
 
-    <section>
-      <div v-if="!hasil" class="kosong">
-        <h2>Hasil klasifikasi akan muncul di sini</h2>
-        <p class="redup">Masukkan teks keluhan atau pilih salah satu contoh di kiri</p>
+    <div class="baris">
+      <div class="data hitam">
+        <b class="angka">63.000</b>
+        <p>teks dari arsip keluhan CFPB berbahasa Inggris</p>
+        <dl>
+          <div><dt>44.100</dt><dd>data latih</dd></div>
+          <div><dt>9.450</dt><dd>validasi</dd></div>
+          <div><dt>9.450</dt><dd>uji</dd></div>
+        </dl>
       </div>
+      <div class="sembilan">
+        <div class="blok putih-bg">
+          <header><h2>9 kategori</h2><span>7.000 teks per kategori</span></header>
+          <ul class="chip"><li v-for="k in kategori" :key="k">{{ k }}</li></ul>
+        </div>
+        <div class="pojok"><button @click="bukaBaru">+ Uji kategori baru</button></div>
+      </div>
+    </div>
 
-      <template v-else>
-        <div v-if="sibuk" aria-live="polite">
-          <h2 class="besar">Menjalankan 4 model</h2>
-          <p class="sub">{{ selesai }} dari 4 selesai. Ini bisa memakan beberapa detik.</p>
-          <div class="kerangka"><i></i><i></i><i></i></div>
+    <footer>
+      <div><b>Kategori utama</b><p>Diambil dari suara terbanyak keempat model.</p></div>
+      <div><b>Kata berwarna</b><p>Kata yang paling memengaruhi jawaban model.</p></div>
+      <div><b>Batasan</b><p>Prediksi bisa salah dan bukan nasihat hukum atau keuangan.</p></div>
+    </footer>
+  </main>
+
+  <main v-else>
+    <!-- panel hitam -->
+    <section class="utama">
+      <span class="merek">Klasifikasi Keluhan CFPB</span>
+
+        <h1 :class="{ panjang: judul.length > 34 }">{{ judul }}</h1>
+        <p class="sub" aria-live="polite">{{ subjudul }}</p>
+
+        <div v-if="sibuk" class="kemajuan"><b :style="{ width: selesai * 25 + '%' }"></b></div>
+        <div v-else-if="tampilHasil" class="alasan">
+          <span>Alasan dari</span>
+          <button v-for="m in model" :key="m.id" :class="{ aktif: dipilih === m.id }" :disabled="!bisaDipilih(m.id)" @click="pilih(m.id)">{{ m.nama }}</button>
+        </div>
+        <label v-else for="teks" class="label">Teks keluhan dalam bahasa Inggris</label>
+
+        <div class="kertas">
+          <textarea v-if="!hasil" id="teks" v-model="teks" maxlength="5000" placeholder="Tempel atau ketik keluhan di sini"></textarea>
+          <div v-else class="bacaan">
+            <p v-if="galatJelas" class="galat">{{ galatJelas }}</p>
+            <p v-if="penjelasan">
+              <template v-for="(k, i) in penjelasan" :key="i"><span :class="tingkat(k.skor)">{{ k.teks }}</span>{{ ' ' }}</template>
+            </p>
+            <p v-else>{{ dikirim.text }}</p>
+          </div>
+          <div class="kaki">
+            <template v-if="tampilHasil">
+              <template v-if="penjelasan">Pengaruh kata <span class="skala">Rendah <i></i><i></i><i></i> Tinggi</span></template>
+              <template v-else-if="dipilih && !galatJelas">Menghitung pengaruh tiap kata...</template>
+            </template>
+            <template v-else>
+              {{ teks.length }} karakter
+              <button v-if="teks && !sibuk" @click="teks = ''">Hapus teks</button>
+            </template>
+          </div>
+          <div class="aksi">
+            <button v-if="sibuk" class="garis" @click="batal">Batalkan</button>
+            <button v-else-if="tampilHasil" class="lime" @click="ujiLain">Uji teks lain</button>
+            <button v-else class="lime" :disabled="!teks.trim()" @click="klasifikasi">Klasifikasikan</button>
+          </div>
         </div>
 
-        <div v-else aria-live="polite">
-          <h2 class="besar">{{ utama ? utama.label : 'Tidak ada hasil' }}</h2>
-          <p class="sub">{{ ringkasan }}</p>
-
-          <template v-if="dipilih">
-            <h3 class="redup">Penjelasan {{ namaModel(dipilih) }}</h3>
-            <p v-if="galatJelas" class="galat">{{ galatJelas }}</p>
-            <p v-else-if="!penjelasan" class="redup">Menghitung pengaruh tiap kata...</p>
-            <template v-else>
-              <div class="kata" :class="{ panjang: penjelasan.length > 45 }">
-                <span v-for="(k, i) in penjelasan" :key="i" :class="{ puncak: k.skor === 1 }" :style="sorot(k.skor)">
-                  <em v-if="k.skor === 1">{{ hasil[dipilih].label }}</em>{{ k.teks }}
-                </span>
-              </div>
-              <p class="legenda redup">Pengaruh kata <span>Rendah</span><i></i><i></i><i></i><i></i><span>Tinggi</span></p>
-            </template>
+        <div class="bawah">
+          <template v-if="tampilHasil">
+            <span class="label">Mau memperbaiki teksnya?</span>
+            <div><button class="garis" @click="batal">Ubah teks</button></div>
+          </template>
+          <template v-else-if="!hasil && modeBaru">
+            <div><button class="garis" @click="tutupBaru">Kembali ke 9 kategori</button></div>
+          </template>
+          <template v-else-if="!hasil">
+            <span class="label">Atau coba contoh</span>
+            <div><button v-for="c in contoh" :key="c.nama" class="garis" :class="{ aktif: teks === c.teks }" @click="teks = c.teks">{{ c.nama }}</button></div>
           </template>
         </div>
-
-        <h2 class="judul">Perbandingan</h2>
-        <table>
-          <thead><tr><th>Model</th><th>Metode</th><th>Prediksi</th><th>Confidence</th><th>Waktu</th><th></th></tr></thead>
-          <tbody>
-            <tr v-for="m in urutan" :key="m.id" :class="{ aktif: dipilih === m.id, mati: takBerlaku(m.id) }">
-              <td>{{ m.nama }}</td>
-              <td class="redup">{{ m.metode }}</td>
-              <template v-if="takBerlaku(m.id)">
-                <td>Tidak berlaku</td><td>-</td><td>-</td><td></td>
-              </template>
-              <template v-else-if="hasil[m.id]?.label">
-                <td>{{ hasil[m.id].label }}</td>
-                <td><span class="meter"><b :style="{ width: hasil[m.id].confidence * 100 + '%' }"></b></span>{{ Math.round(hasil[m.id].confidence * 100) }}%</td>
-                <td class="redup">{{ hasil[m.id].detik.toFixed(2).replace('.', ',') }} dtk</td>
-                <td>
-                  <span v-if="dipilih === m.id" class="redup">Ditampilkan</span>
-                  <button v-else :disabled="sibuk" @click="pilih(m.id)">Lihat  ›</button>
-                </td>
-              </template>
-              <td v-else colspan="4" :class="hasil[m.id]?.error ? 'galat' : 'redup'">{{ hasil[m.id]?.error || 'Memproses...' }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="catatan redup">Klik Lihat untuk melihat penjelasan model tersebut. Confidence zero-shot dan finetuned tidak dapat dibandingkan langsung.</p>
-      </template>
     </section>
+
+    <!-- kolom kanan -->
+    <aside>
+      <div v-if="hasil" class="kartu lime-bg bertab">
+        <h2 class="tab">Perbandingan</h2>
+        <template v-for="g in kelompok" :key="g.metode">
+          <h3>{{ g.judul }}</h3>
+          <button v-for="m in g.model" :key="m.id" class="hasil" :class="{ aktif: dipilih === m.id && !sibuk }"
+                  :disabled="sibuk || !bisaDipilih(m.id)" @click="pilih(m.id)">
+            <span class="nama">{{ m.nama }}<small>{{ hasil[m.id]?.label ? angka(hasil[m.id].detik) + ' dtk' : '-' }}</small></span>
+            <template v-if="takBerlaku(m.id)"><span class="label-hasil">Tidak berlaku</span><small>Tidak dilatih untuk kategori baru</small></template>
+            <template v-else-if="hasil[m.id]?.label">
+              <span class="label-hasil">{{ hasil[m.id].label }}</span>
+              <small v-if="sibuk">Selesai</small>
+              <span v-else class="meter"><i><b :style="{ width: hasil[m.id].confidence * 100 + '%' }"></b></i>{{ Math.round(hasil[m.id].confidence * 100) }}%</span>
+            </template>
+            <template v-else-if="hasil[m.id]?.error"><span class="galat">{{ hasil[m.id].error }}</span></template>
+            <template v-else><span class="label-hasil redup">Memproses</span><small>Menunggu hasil</small></template>
+          </button>
+        </template>
+        <p v-if="!sibuk" class="catatan">Confidence zero-shot dan finetuned tidak bisa dibandingkan langsung.</p>
+      </div>
+
+      <div v-else-if="modeBaru" class="kartu putih bertab">
+        <h2 class="tab">Kategori baru</h2>
+        <label for="baru">Nama kategori dalam bahasa Inggris</label>
+        <form @submit.prevent="tambah">
+          <input id="baru" v-model="baru" maxlength="60" :placeholder="tambahan.length ? 'Tambah kategori lain' : 'mis. Insurance claim'">
+          <button :disabled="!baru.trim()">Tambah</button>
+        </form>
+        <p class="catatan">Tulis singkat dan jelas. Model zero-shot membaca nama ini apa adanya.</p>
+        <h3>Siapa yang bisa memakainya?</h3>
+        <ul class="siapa">
+          <li v-for="m in model" :key="m.id" :class="{ bisa: m.metode === 'Zero-shot' }"><b>{{ m.nama }}</b><span>{{ m.metode === 'Zero-shot' ? 'Bisa langsung' : 'Harus dilatih ulang' }}</span></li>
+        </ul>
+        <p class="catatan">FinBERT dan BERT tetap menebak salah satu dari 9 kategori lama.</p>
+      </div>
+
+      <div v-else class="kartu putih bertab">
+        <h2 class="tab">9 kategori</h2>
+        <ul class="daftar"><li v-for="k in kategori" :key="k">{{ k }}</li></ul>
+      </div>
+
+      <div v-if="hasil || modeBaru" class="kartu hitam">
+        <h2>{{ kategori.length + tambahan.length }} kategori {{ hasil ? 'tersedia' : 'diuji' }}</h2>
+        <ul v-if="hasil" class="dua"><li v-for="k in [...kategori, ...tambahan]" :key="k">{{ k }}</li></ul>
+        <ul v-else class="chip">
+          <li v-for="k in kategori" :key="k">{{ k }}</li>
+          <li v-for="(k, i) in tambahan" :key="k" class="baru"><button :aria-label="'Hapus ' + k" @click="tambahan.splice(i, 1)">{{ k }} ×</button></li>
+        </ul>
+      </div>
+
+      <div v-if="!modeBaru || hasil" class="pojok"><button @click="bukaBaru">+ Uji kategori baru</button></div>
+    </aside>
   </main>
 </div>
 <script src="config.js"></script>

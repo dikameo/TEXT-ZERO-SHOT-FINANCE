@@ -5,11 +5,19 @@ POST {"aksi": "prediksi"|"jelaskan", "model": "...", "text": "...", "tambahan": 
 import json
 import os
 import re
+import sys
 import threading
 import time
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+# pyarrow tidak dipakai di sini, tetapi ikut terimpor lewat sklearn. Bila DLL-nya diblokir
+# Windows (Application Control), anggap tidak terpasang supaya layanan tetap bisa jalan.
+try:
+    import pyarrow  # noqa: F401
+except ImportError:
+    sys.modules["pyarrow"] = None
 
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer

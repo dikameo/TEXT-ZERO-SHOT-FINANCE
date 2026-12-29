@@ -1,6 +1,6 @@
 const MODEL = [
   { id: 'deberta', nama: 'DeBERTa-v3', metode: 'Zero-shot' },
-  { id: 'distilbert', nama: 'DistilBERT (NLI)', metode: 'Zero-shot' },
+  { id: 'distilbert', nama: 'DistilBERT', metode: 'Zero-shot' },
   { id: 'finbert', nama: 'FinBERT', metode: 'Finetuned' },
   { id: 'bert', nama: 'BERT', metode: 'Finetuned' },
 ];
@@ -12,19 +12,38 @@ async function panggil(isi) {
   return d;
 }
 
+const KATEGORI = ['Bank account and transfer', 'Credit card', 'Credit reporting', 'Debt collection and management',
+  'Mortgage', 'Payday and personal loan', 'Prepaid card', 'Student loan', 'Vehicle loan or lease'];
+
 Vue.createApp({
   data: () => ({
-    teks: '', baru: '', tambahan: [], sibuk: false,
+    teks: '', baru: '', tambahan: [], sibuk: false, halaman: 'klasifikasi', modeBaru: false, giliran: 0,
+    model: MODEL, kategori: KATEGORI,
     hasil: null, dikirim: null, dipilih: null, cache: {}, galatJelas: '',
     contoh: [
-      { nama: 'Penagihan utang', teks: 'A collection agency keeps calling about a debt I never owed and it now appears on my credit report, dropping my score by 80 points.' },
-      { nama: 'Cicilan rumah dan penyitaan', teks: 'My mortgage servicer lost my loan modification paperwork twice and has now started foreclosure on my home.' },
+      { nama: 'Utang bukan milik saya', teks: 'A collection agency keeps calling about a debt I never owed and it now appears on my credit report, dropping my score by 80 points.' },
       { nama: 'Biaya overdraft rekening', teks: 'The bank charged me three overdraft fees in one day on my checking account even though my deposit had already cleared.' },
       { nama: 'Kartu kredit dibobol', teks: 'Someone made purchases on my credit card that I did not authorize and the card company refuses to remove the charges.' },
     ],
   }),
   computed: {
-    selesai() { return Object.keys(this.hasil).length; },
+    selesai() { return Object.keys(this.hasil || {}).length; },
+    tampilHasil() { return !!this.hasil && !this.sibuk; },
+    judul() {
+      if (this.sibuk) return 'Membaca keluhan';
+      if (this.hasil) return this.utama ? this.utama.label : 'Tidak ada hasil';
+      return this.modeBaru ? 'Uji kategori baru' : 'Keluhan ini masuk kategori apa?';
+    },
+    subjudul() {
+      if (this.sibuk) return `${this.selesai} dari 4 model selesai. Hasil muncul setelah semuanya selesai.`;
+      if (this.hasil) return this.ringkasan;
+      return this.modeBaru ? 'Tambahkan kategori yang belum ada, lalu lihat apakah model memilihnya.'
+        : 'Tulis keluhan, lalu bandingkan jawaban empat model beserta alasannya.';
+    },
+    kelompok() {
+      return [['Zero-shot', 'Zero-shot, tanpa data keluhan'], ['Finetuned', 'Finetuned, dilatih data keluhan']]
+        .map(([metode, judul]) => ({ metode, judul, model: MODEL.filter(m => m.metode === metode) }));
+    },
     // label terbanyak; bila seri, ikut FinBERT
     utama() {
       // model finetuned tidak mengenal kategori tambahan, jadi tidak ikut suara bila kedua zero-shot sepakat memilihnya
@@ -45,16 +64,20 @@ Vue.createApp({
         .map(m => ` ${m.nama} memilih ${this.hasil[m.id].label}.`).join('');
       return `${sepakat} dari ${ada.length} model sepakat.` + beda;
     },
-    urutan() { return MODEL; },
     penjelasan() { return this.cache[this.dipilih]; },
   },
   methods: {
-    namaModel: id => MODEL.find(m => m.id === id).nama,
+    bisaDipilih(id) { return !!this.hasil?.[id]?.label && !this.takBerlaku(id); },
+    angka: n => n.toFixed(2).replace('.', ','),
+    tingkat: s => (s >= 0.66 ? 't3' : s >= 0.33 ? 't2' : s >= 0.15 ? 't1' : ''),
+    bukaBaru() { this.batal(); this.halaman = 'klasifikasi'; this.modeBaru = true; },
+    tutupBaru() { this.modeBaru = false; this.tambahan = []; this.baru = ''; },
+    batal() { this.giliran++; this.sibuk = false; this.hasil = null; this.dipilih = null; this.galatJelas = ''; },
+    ujiLain() { this.batal(); this.teks = ''; },
     takBerlaku(id) { return MODEL.find(m => m.id === id).metode === 'Finetuned' && !this.sibuk && this.kategoriBaru; },
-    sorot: s => (s === 1 ? { background: '#cff008', color: '#131313' } : s >= 0.15 ? { background: `rgba(207,240,8,${(s * 0.45).toFixed(2)})` } : {}),
     tambah() {
       const k = this.baru.trim();
-      if (k && !this.tambahan.includes(k) && this.tambahan.length < 10) this.tambahan.push(k);
+      if (k && !KATEGORI.includes(k) && !this.tambahan.includes(k) && this.tambahan.length < 10) this.tambahan.push(k);
       this.baru = '';
     },
     async klasifikasi() {
@@ -62,14 +85,19 @@ Vue.createApp({
       this.hasil = {};
       this.cache = {};
       this.dipilih = null;
+      this.galatJelas = '';
       this.dikirim = { text: this.teks, tambahan: [...this.tambahan] };
+      const giliran = ++this.giliran; // hasil dari klasifikasi yang dibatalkan diabaikan
       // berurutan, FinBERT dulu karena paling cepat
       for (const id of ['finbert', 'bert', 'distilbert', 'deberta']) {
+        let h;
         try {
-          this.hasil[id] = await panggil({ aksi: 'prediksi', model: id, ...this.dikirim });
+          h = await panggil({ aksi: 'prediksi', model: id, ...this.dikirim });
         } catch (e) {
-          this.hasil[id] = { error: e.message };
+          h = { error: e.message };
         }
+        if (giliran !== this.giliran) return;
+        this.hasil[id] = h;
       }
       this.sibuk = false;
       const awal = ['deberta', 'finbert', 'distilbert', 'bert'].find(id => this.hasil[id].label && !this.takBerlaku(id));
